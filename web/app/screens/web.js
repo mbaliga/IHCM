@@ -293,6 +293,8 @@ export const signButton = (ctx, letter, w) => {
   if (letter.status === 'asked' && ctx.store.can('letters.issue', letter.personId) && letter.personId !== ctx.store.viewer().id) return button('Sign and send', () => ctx.act(ctx.store.signLetter(letter.id), 'Signed.'), { w, hh: 52, forward: true });
   // Android and iOS web views cannot print, so the app says where to do it.
   if (letter.status === 'signed' && window.Capacitor?.isNativePlatform?.()) return status('ok', 'Signed. Print it from the web version.', 13.5);
+  // A page shown inside another page, such as a preview, cannot open the print dialog either.
+  if (letter.status === 'signed' && window.self !== window.top) return status('ok', 'Signed. Printing is off in this preview.', 13.5);
   if (letter.status === 'signed') return button('Print or save', () => window.print(), { w, hh: 52, forward: true });
   return status('wait', 'Waiting for HR to sign', 13.5);
 };
