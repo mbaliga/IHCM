@@ -14,7 +14,7 @@ export const KINDS = [
   { key: 'overtime', words: 'Planned overtime', route: 'apply/overtime' },
   { key: 'encash', words: 'Leave encashment', route: 'apply/encash' },
 ];
-export const REQUEST = { leave: 'Leave', regularise: 'Attendance fix', clockin: 'Missed clock in', holiday: 'Optional holiday', overtime: 'Overtime', encash: 'Leave encashment' };
+export const REQUEST = { leave: 'Leave', regularise: 'Attendance fix', clockin: 'Missed clock in', punch: 'Clock check', holiday: 'Optional holiday', overtime: 'Overtime', encash: 'Leave encashment' };
 export const STATE = { pending: ['wait', 'Waiting'], approved: ['ok', 'Approved'], sentback: ['needs', 'Sent back'], declined: ['needs', 'Declined'], withdrawn: ['wait', 'Taken back'], asked: ['wait', 'With HR'], signed: ['ok', 'Signed'] };
 export const stateOf = (s, size = 12.5) => status(STATE[s][0], STATE[s][1], size);
 
@@ -22,6 +22,7 @@ export function describe(state, r) {
   if (r.kind === 'leave') { const n = daysTaken(state.holidays, r); return `${TYPES[r.type].name} leave, ${span(r.from, r.to)}, ${n} ${n === 1 ? 'day' : 'days'}`; }
   if (r.kind === 'regularise') return `${short(r.date)}, ${r.from} to ${r.to}`;
   if (r.kind === 'clockin') return `${short(r.date)}, clock in ${r.from}`;
+  if (r.kind === 'punch') return `${short(r.date)}, clock ${r.way} ${r.from}, check not passed${r.flags.includes('OUTSIDE_FENCE') ? ', outside the site' : ''}`;
   if (r.kind === 'holiday') return `${state.holidays.find((x) => x.date === r.date)?.name || 'Holiday'}, ${short(r.date)}`;
   if (r.kind === 'overtime') return `${short(r.date)}, ${r.hours} hours`;
   return `${r.days} earned days`;
@@ -29,7 +30,7 @@ export function describe(state, r) {
 
 /** A day with a clock in and no clock out, before today. */
 export const openDays = (state, personId, today) => state.punches.filter((p) => p.personId === personId && !p.out && p.date < today
-  && !state.requests.some((r) => r.personId === personId && r.date === p.date && ['regularise', 'clockin'].includes(r.kind) && r.status === 'pending'));
+  && !state.requests.some((r) => r.personId === personId && r.date === p.date && ['regularise', 'clockin', 'punch'].includes(r.kind) && r.status === 'pending'));
 
 /** The apply tiles: one block with walls that lean different ways. */
 export function applyTiles(ctx, w, { columns = 5, hh = 108, size = 92, wide = false } = {}) {
@@ -250,14 +251,15 @@ export function mePanel(ctx, w) {
   const { state, person, viewer } = ctx.store;
   const me = viewer();
   return col({ width: w, gap: 8 },
-    text('This build has no sign-in yet. Pick who you are to see what they see. Everyone here is made up.', 13, T.ink2, { width: w }),
+    text('There is no server yet, so pick who you are to see what they see. Everyone here is made up.', 13, T.ink2, { width: w }),
     ...['asha', 'vikram', 'meera', 'rahul', 'farah', 'priya', 'imran'].map((id) => {
       const p = person(id);
       const node = row({ width: w, height: 56, alignItems: 'center', gap: 12, padding: '0 14px', borderRadius: 12, backgroundColor: id === me.id ? T.control : T.pane },
         who(p.initials, 34, p.name), col({ gap: 1 }, medium(p.name, 14), text(p.roles.map((r) => state.roles[r].name).join(', '), 11.5, T.ink3)));
       node.props.pressed = id === me.id;
-      return tap(() => { ctx.store.setViewer(id); ctx.open('today'); }, node, p.name);
+      return tap(() => ctx.signIn(id), node, p.name);
     }),
+    row({ width: w, justifyContent: 'flex-end' }, button('Sign-in and checks', () => ctx.open('checks'), { w: 200, hh: 40 })),
     toggle('Dark mode', state.theme === 'dark', () => ctx.store.setTheme(state.theme === 'dark' ? 'light' : 'dark'), { w }),
     row({ width: w, justifyContent: 'flex-end' }, button('Reset sample data', () => { ctx.store.reset(); ctx.open('today'); }, { w: 180, hh: 40 })));
 }

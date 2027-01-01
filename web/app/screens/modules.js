@@ -5,9 +5,10 @@ import { expenses, benefits } from './money.js';
 import { people, hiring, assets } from './people.js';
 import { growth, helpdesk, policies } from './work.js';
 import { reports, country } from './admin.js';
+import { checks } from './checks.js';
 import { chips } from './common.js';
 
-export const MODULES = [pay, expenses, people, hiring, growth, benefits, assets, helpdesk, policies, reports, country];
+export const MODULES = [pay, expenses, people, hiring, growth, benefits, assets, helpdesk, policies, reports, country, checks];
 const plain = (route) => route.replace(/~form$/, '');
 export const moduleFor = (ctx) => { const id = plain(ctx.route).split('/')[0]; return MODULES.find((m) => m.id === id && m.shows(ctx.store)) || null; };
 export const moduleNeeds = (ctx) => MODULES.flatMap((m) => (m.needs && m.shows(ctx.store) ? m.needs(ctx) : []));
@@ -40,6 +41,6 @@ export function everything(ctx) {
     ['today', 'Today', 'Clock in and what needs you'], ['leave', 'Leave', 'Balances, approvals, your team'], ['travel', 'Travel', 'Trips and estimates'], ['calendar', 'Calendar', 'Holidays and who is away'],
     ['letters', 'Letters', 'Salary, address and experience'], ...MODULES.filter((m) => m.shows(ctx.store)).map((m) => [m.id, m.title, m.line]),
     ...(journeys ? [['joining', 'Joining and leaving', 'The steps, and who does them']] : []), ['graph', 'Graph', 'How your records connect'],
-    ...(can('setup.manage') ? [['setup', 'Setup', 'Company, roles and security']] : []),
+    ...(can('setup.manage') ? [['setup', 'Setup', 'Company, roles and the record']] : []),
   ];
 }

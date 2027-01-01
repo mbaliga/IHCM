@@ -5,12 +5,16 @@ import { createStore } from './store.js';
 import { monthStart } from './rules/dates.js';
 import { webScreen } from './screens/web.js';
 import { phoneScreen } from './screens/phone.js';
-import { security } from './security.js';
+import { deviceSecurity } from './device.js';
+import { gateFor, flagWords } from './rules/checks.js';
+import { lockScreen } from './screens/lock.js';
+import { readLocation } from '../vendor/security-kit/location.js';
 
 const storage = (() => { try { return window.localStorage; } catch { return null; } })();
 const store = createStore({ storage });
 const root = document.getElementById('app');
 const note = document.getElementById('note');
+const security = deviceSecurity();
 
 const ctx = {
   store,
@@ -43,13 +47,92 @@ const ctx = {
     if (next) ctx.open(next); else render();
   },
   quiet(result) { if (!result.ok) ctx.say(result.reason); },
+  /** Clock in or out, after whatever the company asks for. */
   async punch() {
-    const checked = await security.check('clock-in');
-    if (!checked.ok) return ctx.say(checked.reason);
-    const save = (fix) => ctx.act(store.punch(fix), fix ? 'Saved.' : 'Saved without a location.');
-    if (!navigator.geolocation) return save(null);
+    if (ctx.punching) return;
+    ctx.punching = true;
+    try {
+      const me = store.viewer();
+      const config = store.state.security;
+      if (store.state.punches.find((p) => p.personId === me.id && p.date === store.today)?.out) return ctx.say('You have clocked out for today.');
+      if (gateFor(config, 'clock-in')) ctx.say('Checking…');
+      const checked = await security.check('clock-in', { config, person: me });
+      // Someone else was picked while the check ran.
+      if (store.viewer().id !== me.id) return;
+      if (checked.needsApproval) return ctx.act(store.askPunch({ flags: checked.flags }), `${checked.reason} Sent to your manager to approve.`);
+      if (!checked.ok) return ctx.say(`${checked.reason} You can ask your manager through Missed clock in.`);
+      ctx.act(store.punch({ flags: checked.flags, method: checked.method }), flagWords(checked.flags) || 'Saved.');
+    } catch (error) {
+      console.error(error);
+      ctx.say('The check could not be made. You can use Missed clock in.');
+    } finally {
+      ctx.punching = false;
+    }
+  },
+  /** Change who is using the app. Someone who set up the unlock here is asked for it. */
+  async signIn(id) {
+    const guarded = Boolean(gateFor(store.state.security, 'sign-in'));
+    ctx.device = null;
+    ctx.locked = guarded ? { pending: true } : null;
+    ctx.ui.form = {};
+    store.setViewer(id);
+    ctx.open('today');
+    if (guarded) await ctx.guard();
+  },
+  async guard() {
+    const id = store.viewer().id;
+    const locked = await security.locks(store.state.security, id);
+    if (store.viewer().id !== id) return;
+    ctx.locked = locked ? { reason: '' } : null;
+    render();
+  },
+  async unlock() {
+    if (ctx.unlocking) return;
+    ctx.unlocking = true;
+    try {
+      const me = store.viewer();
+      const checked = await security.check('sign-in', { config: store.state.security, person: me });
+      if (store.viewer().id !== me.id) return;
+      ctx.locked = checked.ok ? null : { reason: checked.reason };
+    } catch (error) {
+      console.error(error);
+      ctx.locked = { reason: 'The check could not be made.' };
+    } finally {
+      ctx.unlocking = false;
+      render();
+    }
+  },
+  /** What this device holds for the person using it. */
+  async readDevice() {
+    const id = store.viewer().id;
+    if (ctx.reading === id) return;
+    ctx.reading = id;
+    ctx.device = await security.status(id);
+    ctx.reading = null;
+    render();
+  },
+  /** One change to what the device holds, then look again. */
+  async onDevice(work, done) {
+    if (ctx.working) return;
+    ctx.working = true;
+    try {
+      const result = await work(security);
+      if (!result.ok) ctx.say(result.reason);
+      else if (done) ctx.say(done);
+    } finally {
+      ctx.working = false;
+      ctx.ui.form = {};
+      ctx.device = null;
+      render();
+    }
+  },
+  /** Fill the new site's place from where this device is. */
+  async useHere() {
     ctx.say('Finding where you are…');
-    navigator.geolocation.getCurrentPosition((pos) => save({ lat: pos.coords.latitude, lng: pos.coords.longitude, accuracyM: pos.coords.accuracy }), () => save(null), { timeout: 6000, maximumAge: 30000 });
+    const { fix } = await readLocation();
+    if (!fix) return ctx.say('The location could not be read.');
+    ctx.form({ lat: fix.lat.toFixed(5), lng: fix.lng.toFixed(5) });
+    ctx.say(`Filled in, give or take ${Math.round(fix.accuracyM)} m.`);
   },
 };
 
@@ -69,7 +152,7 @@ function render() {
     document.documentElement.style.setProperty('--ink', T.ink);
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', T.ground);
     root.style.zoom = phone ? 1 : Math.min(1, document.documentElement.clientWidth / 1440);
-    paint(root, phone ? phoneScreen(ctx) : webScreen(ctx));
+    paint(root, ctx.locked ? lockScreen(ctx) : phone ? phoneScreen(ctx) : webScreen(ctx));
   } catch (error) {
     console.error(error);
     paint(root, col({ padding: 24, gap: 8 }, text('This screen could not be drawn.', 16), text(error.message, 13, T.ink3)));
@@ -79,6 +162,7 @@ function render() {
 }
 
 store.subscribe(render);
+if (gateFor(store.state.security, 'sign-in')) { ctx.locked = { pending: true }; ctx.guard(); }
 window.addEventListener('hashchange', () => { const route = location.hash.slice(1) || 'today'; if (route !== ctx.route) { ctx.ui.form = {}; ctx.route = route; render(); } });
 let width = window.innerWidth;
 window.addEventListener('resize', () => { if (window.innerWidth !== width || !document.activeElement?.dataset?.key) { width = window.innerWidth; render(); } });

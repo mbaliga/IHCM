@@ -8,7 +8,7 @@ import { CITIES, POLICY, estimate } from '../rules/travel.js';
 import { KINDS as LETTERS } from '../rules/letters.js';
 import * as p from './parts.js';
 import { MODULES, moduleFor, moduleNeeds, viewOf, wideBody, moreGrid, everything } from './modules.js';
-import { security } from '../security.js';
+import { flagWords } from '../rules/checks.js';
 
 const W = 1440, IN = 1344;
 const SECTIONS = { today: 'Today', leave: 'Leave', travel: 'Travel', calendar: 'Calendar', pay: 'Pay', expenses: 'Expenses', people: 'People', letters: 'Letters', more: 'More' };
@@ -50,8 +50,8 @@ export function clockState(ctx) {
   const { state, today, viewer } = ctx.store;
   const punch = state.punches.find((x) => x.personId === viewer().id && x.date === today);
   const words = !punch ? 'You have not clocked in.' : punch.out ? `Done for today: ${punch.in} to ${punch.out}.` : `Clocked in at ${punch.in}.`;
-  const flag = punch?.flags.includes('OUTSIDE_FENCE') ? ' Marked as outside the office.' : punch?.flags.includes('NO_LOCATION') ? ' Saved without a location.' : '';
-  return { punch, words: words + flag, action: !punch ? 'Clock in' : punch.out ? null : 'Clock out' };
+  const flag = flagWords(punch?.flags);
+  return { punch, words: flag ? `${words} ${flag}` : words, action: !punch ? 'Clock in' : punch.out ? null : 'Clock out' };
 }
 export const greeting = () => { const h = new Date().getHours(); return h < 12 ? 'Good morning' : h < 17 ? 'Good afternoon' : 'Good evening'; };
 
@@ -380,14 +380,10 @@ function chooseLogo(ctx) {
   };
   input.click();
 }
-export const securityPanel = (ctx, w) => col({ width: w, gap: 10 },
-  status(security.connected ? 'ok' : 'wait', security.connected ? 'The shared security layer is connected.' : 'The shared security layer is not connected yet.', 14),
-  ...security.coming.map(([what, when]) => panel({ width: w, padding: 14, gap: 4, borderRadius: 8 }, medium(what, 14, T.ink, { width: w - 28 }), text(when, 12.5, T.ink3))),
-  text('Today there is no sign-in. Clocking in checks one circle around the office and flags what falls outside it.', 13, T.ink2, { width: w }));
 function setup(ctx, tab) {
   const { state } = ctx.store;
   const c = state.company;
-  const tabs = buttons([['setup', 'Company'], ['setup/letters', 'Letters'], ['setup/roles', 'Roles'], ['country', 'Country'], ['setup/security', 'Security'], ['setup/audit', 'Audit']].map(([r, n]) => ({ label: n, on: (tab ? `setup/${tab}` : 'setup') === r, run: () => ctx.open(r) })), { w: 720, hh: 44, size: 13.5 });
+  const tabs = buttons([['setup', 'Company'], ['setup/letters', 'Letters'], ['setup/roles', 'Roles'], ['country', 'Country'], ['checks/company', 'Security'], ['setup/audit', 'Audit']].map(([r, n]) => ({ label: n, on: (tab ? `setup/${tab}` : 'setup') === r, run: () => ctx.open(r) })), { w: 720, hh: 44, size: 13.5 });
   const input = (name, key, w = 420) => field(name, { key: `company-${key}`, value: c[key], set: (v) => ctx.quiet(ctx.store.setCompany(key, v)) }, { w });
   let body;
   if (!tab) body = row({ width: IN, gap: 40, alignItems: 'flex-start' },
@@ -407,8 +403,6 @@ function setup(ctx, tab) {
       col({ width: 220, gap: 6 }, label('Roles'), ...Object.entries(state.roles).map(([id, r]) => { const on = id === roleId; const node = col({ width: 220, padding: '9px 14px', borderRadius: 8, backgroundColor: on ? T.control : T.ground }, medium(r.name, 14), text(`Reaches ${r.reach === 'self' ? 'own records' : r.reach}`, 11.5, T.ink3)); node.props.pressed = on; return tap(() => ctx.set({ role: id }), node); })),
       col({ width: 420, gap: 8 }, label(`${role.name} may`), ...Object.entries(PERMISSIONS).map(([k, words]) => toggle(words, role.can.includes(k), () => ctx.act(ctx.store.setPermission(roleId, k, !role.can.includes(k))), { w: 420, hh: 44 }))),
       col({ width: 640, gap: 8 }, label('Who holds it'), ...state.people.map((x) => toggle(x.name, x.roles.includes(roleId), () => ctx.act(ctx.store.setRole(x.id, roleId, !x.roles.includes(roleId))), { w: 360, hh: 44 }))));
-  } else if (tab === 'security') {
-    body = securityPanel(ctx, 620);
   } else {
     const bad = broken(state.audit);
     body = col({ width: IN, gap: 6 }, bad ? status('needs', `The chain breaks at entry ${bad}.`, 14) : status('ok', state.audit.length === 1 ? 'One entry, sealed.' : `${state.audit.length} entries, each sealed to the one before.`, 14), gap(0, 8),

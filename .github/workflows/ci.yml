@@ -33,8 +33,26 @@ jobs:
           name: ihcm-web
           path: web/
 
-  android:
+  # The face and voice models are fetched once, hash-checked, and never committed.
+  models:
     needs: test
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+      - run: npm install --no-audit --no-fund
+      - run: npm run models
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ihcm-models
+          path: web/models/
+          retention-days: 1
+          if-no-files-found: error
+
+  android:
+    needs: models
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -45,11 +63,12 @@ jobs:
         with:
           distribution: temurin
           java-version: 21
+      - uses: actions/download-artifact@v4
+        with:
+          name: ihcm-models
+          path: web/models
       - run: npm install --no-audit --no-fund
       - run: npx cap add android
-      - name: Ask for location when clocking in
-        run: |
-          sed -i 's#</manifest>#    <uses-permission android:name="android.permission.ACCESS_COARSE_LOCATION" />\n    <uses-permission android:name="android.permission.ACCESS_FINE_LOCATION" />\n</manifest>#' android/app/src/main/AndroidManifest.xml
       - name: Build a debug APK
         working-directory: android
         run: |
@@ -62,17 +81,27 @@ jobs:
           if-no-files-found: error
 
   ios:
-    needs: test
+    needs: models
     runs-on: macos-26
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 24
+      - uses: actions/download-artifact@v4
+        with:
+          name: ihcm-models
+          path: web/models
       - run: npm install --no-audit --no-fund
       - run: npx cap add ios
-      - name: Ask for location when clocking in
-        run: /usr/libexec/PlistBuddy -c "Add :NSLocationWhenInUseUsageDescription string 'Your location is checked when you clock in.'" ios/App/App/Info.plist
+      # Android takes its permissions from the plugin's manifest; iOS needs the reasons in the app's own plist.
+      - name: Say why the camera, microphone, location and Face ID are used
+        run: |
+          plist=ios/App/App/Info.plist
+          /usr/libexec/PlistBuddy -c "Add :NSLocationWhenInUseUsageDescription string 'Your location is checked when you clock in.'" "$plist"
+          /usr/libexec/PlistBuddy -c "Add :NSFaceIDUsageDescription string 'Face ID confirms it is you when you sign in or clock in.'" "$plist"
+          /usr/libexec/PlistBuddy -c "Add :NSCameraUsageDescription string 'The camera matches your face, if you set that up.'" "$plist"
+          /usr/libexec/PlistBuddy -c "Add :NSMicrophoneUsageDescription string 'The microphone matches your voice, if you set that up.'" "$plist"
       - name: Build for the iOS simulator
         run: |
           set -o pipefail

@@ -3,7 +3,7 @@ import { seed } from './seed.js';
 import { todayLocal, clock, add } from './rules/dates.js';
 import { refusal, balance, daysTaken, TYPES } from './rules/leave.js';
 import { may, refuseAccessChange } from './rules/access.js';
-import { isInside } from './rules/presence.js';
+import { defaultChecks, withCheck, siteProblem, MOMENTS } from './rules/checks.js';
 import { append } from './rules/audit.js';
 import { estimate } from './rules/travel.js';
 import { KINDS } from './rules/letters.js';
@@ -18,6 +18,12 @@ export function createStore({ storage, today = todayLocal(), now = () => new Dat
   let state = null;
   try { const saved = storage?.getItem(KEY); if (saved) state = JSON.parse(saved); } catch { state = null; }
   if (!state || state.version !== 2) state = seed(today);
+  // Records saved before there were several sites keep their one circle.
+  if (!state.security) {
+    state.security = defaultChecks();
+    if (state.fence) Object.assign(state.security.sites[0], { lat: state.fence.lat, lng: state.fence.lng, radiusM: state.fence.radiusM });
+    delete state.fence;
+  }
   const listeners = new Set();
   const save = () => { try { storage?.setItem(KEY, JSON.stringify(state)); } catch { /* private browsing: keep going in memory */ } listeners.forEach((fn) => fn()); };
 
@@ -45,6 +51,7 @@ export function createStore({ storage, today = todayLocal(), now = () => new Dat
     },
     /** Regularise a day, add a missed clock in, take an optional holiday, plan overtime or encash leave. */
     apply(kind, form) {
+      if (kind === 'punch') return no('That is sent when a check does not pass.');
       const request = { ...form, kind, personId: state.viewerId, id: nextId('r'), status: 'pending', at: today };
       const mine = state.requests.filter((r) => r.personId === state.viewerId && r.kind === kind && r.status !== 'withdrawn' && r.status !== 'sentback');
       if ((kind === 'regularise' || kind === 'clockin') && (!form.date || form.date > today || form.date < add(today, -30))) return no('Pick a day in the last 30 days.');
@@ -76,6 +83,13 @@ export function createStore({ storage, today = todayLocal(), now = () => new Dat
         punch.in = r.from;
         if (r.to) punch.out = r.to;
       }
+      if (approve && r.kind === 'punch') {
+        let punch = state.punches.find((p) => p.personId === r.personId && p.date === r.date);
+        if (!punch) { punch = { personId: r.personId, date: r.date, in: null, out: null, flags: [] }; state.punches.push(punch); }
+        punch[r.way] = r.from;
+        punch.flags = [...new Set([...punch.flags, ...r.flags])];
+        punch.approvedBy = state.viewerId;
+      }
       log(`${approve ? 'Approved' : 'Sent back'} ${person(r.personId).name}’s ${r.kind} request`);
       return yes();
     },
@@ -86,14 +100,71 @@ export function createStore({ storage, today = todayLocal(), now = () => new Dat
       log(`Took back a ${r.kind} request`);
       return yes();
     },
-    /** Clock in or out. A check-in outside the office is accepted and flagged, never refused. */
-    punch(fix) {
+    /**
+     * Clock in or out, after the checks the company asks for (security.js). A place that only flags is recorded
+     * with its flags; one that blocks never gets here.
+     */
+    punch({ flags = [], method = null } = {}) {
       let p = state.punches.find((x) => x.personId === state.viewerId && x.date === today);
-      const flags = !fix ? ['NO_LOCATION'] : isInside(state.fence, fix) ? [] : ['OUTSIDE_FENCE'];
       if (p?.out) return no('You have clocked out for today.');
-      if (!p) { p = { personId: state.viewerId, date: today, in: clock(now()), out: null, flags }; state.punches.push(p); log(`Clocked in${flags.length ? ', flagged' : ''}`); }
+      if (!p) { p = { personId: state.viewerId, date: today, in: clock(now()), out: null, flags: [...flags] }; state.punches.push(p); log(`Clocked in${flags.length ? ', flagged' : ''}`); }
       else { p.out = clock(now()); p.flags = [...new Set([...p.flags, ...flags])]; log(`Clocked out${flags.length ? ', flagged' : ''}`); }
-      return yes({ flags: p.flags });
+      if (method) p.method = method;
+      return yes({ flags });
+    },
+    /** A clock in or out whose check did not pass waits for the manager. */
+    askPunch({ flags = [] } = {}) {
+      const p = state.punches.find((x) => x.personId === state.viewerId && x.date === today);
+      if (p?.out) return no('You have clocked out for today.');
+      const way = p?.in ? 'out' : 'in';
+      if (state.requests.some((r) => r.kind === 'punch' && r.personId === state.viewerId && r.date === today && r.way === way && r.status === 'pending')) return no('Your manager already has that one.');
+      state.requests.push({ id: nextId('r'), kind: 'punch', personId: state.viewerId, date: today, from: clock(now()), way, flags: [...flags], status: 'pending', at: today });
+      log(`Asked to clock ${way} without passing the check`);
+      return yes();
+    },
+
+    setCheck(moment, key, on) {
+      if (!can('setup.manage')) return no('Only someone who may set up the company.');
+      const group = MOMENTS[moment];
+      if (!group || !Object.hasOwn(state.security[group], key)) return no('No such check.');
+      state.security = withCheck(state.security, moment, key, on);
+      log(`Turned ${on ? 'on' : 'off'} a ${moment} check`);
+      return yes();
+    },
+    addSite(form) {
+      if (!can('setup.manage')) return no('Only someone who may set up the company.');
+      const number = (v) => (String(v ?? '').trim() === '' ? NaN : Number(v));
+      const site = { id: nextId('s'), name: String(form.name ?? '').trim(), lat: number(form.lat), lng: number(form.lng), radiusM: number(form.radiusM), outside: form.outside === 'block' ? 'block' : 'flag' };
+      const why = siteProblem(site, state.security.sites);
+      if (why) return no(why);
+      state.security.sites.push(site);
+      log(`Added the site ${site.name}`);
+      return yes();
+    },
+    setSiteRule(id, outside) {
+      if (!can('setup.manage')) return no('Only someone who may set up the company.');
+      const site = state.security.sites.find((s) => s.id === id);
+      if (!site || !['flag', 'block'].includes(outside)) return no('No such site.');
+      site.outside = outside;
+      log(`${site.name} now ${outside}s what is outside`);
+      return yes();
+    },
+    removeSite(id) {
+      if (!can('setup.manage')) return no('Only someone who may set up the company.');
+      const site = state.security.sites.find((s) => s.id === id);
+      if (!site) return no('No such site.');
+      state.security.sites = state.security.sites.filter((s) => s.id !== id);
+      for (const p of state.people) if (p.siteId === id) delete p.siteId;
+      log(`Removed the site ${site.name}`);
+      return yes();
+    },
+    setPersonSite(personId, siteId) {
+      if (!can('setup.manage')) return no('Only someone who may set up the company.');
+      const p = person(personId);
+      if (!p || (siteId && !state.security.sites.some((s) => s.id === siteId))) return no('No such person or site.');
+      if (siteId) p.siteId = siteId; else delete p.siteId;
+      log(`Changed where ${p.name} clocks in`);
+      return yes();
     },
 
     planTrip({ city, from, to, why }) {

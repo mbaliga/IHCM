@@ -2,6 +2,7 @@
 import { add, addMonths, isWeekend } from './rules/dates.js';
 import { BUILT_IN } from './rules/access.js';
 import { append } from './rules/audit.js';
+import { defaultChecks } from './rules/checks.js';
 import { seedPeople } from './hr/people.js';
 import { seedPay } from './hr/pay.js';
 import { seedWork } from './hr/work.js';
@@ -41,7 +42,7 @@ export function seed(today) {
   const state = {
     version: 2,
     company: { name: 'Tamarind Works', legal: 'Tamarind Works Private Limited', office: 'Tamarind House, Hyderabad', contact: 'people@tamarind.example', accent: '#5b45d6', signer: 'meera', showCode: true, pageNumbers: true, logo: '' },
-    fence: { name: 'head office', lat: 17.4435, lng: 78.3772, radiusM: 200 },
+    security: defaultChecks(),
     shift: { name: 'Design shift', from: '10:00', to: '19:30' },
     people,
     holidays,

@@ -6,12 +6,18 @@
   "engines": { "node": ">=22" },
   "scripts": {
     "test": "node --test test/*.test.js",
-    "serve": "node scripts/serve.js"
+    "serve": "node scripts/serve.js",
+    "models": "bash scripts/get-models.sh"
   },
   "devDependencies": {
     "@capacitor/android": "9.2.1",
     "@capacitor/cli": "9.2.1",
     "@capacitor/core": "9.2.1",
-    "@capacitor/ios": "9.2.1"
+    "@capacitor/ios": "9.2.1",
+    "@mediapipe/tasks-vision": "0.10.35",
+    "@vladmandic/face-api": "1.7.15"
+  },
+  "dependencies": {
+    "asoc-security": "file:native/security-capacitor"
   }
 }

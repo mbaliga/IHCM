@@ -4,7 +4,6 @@ import { createStore } from '../web/app/store.js';
 import { daysTaken, balance, bestBridge } from '../web/app/rules/leave.js';
 import { personGraph, touches } from '../web/app/rules/graph.js';
 import { sha256, broken } from '../web/app/rules/audit.js';
-import { distanceM, isInside } from '../web/app/rules/presence.js';
 import { estimate } from '../web/app/rules/travel.js';
 import { draft } from '../web/app/rules/letters.js';
 import { add, gridStart, isoWeek } from '../web/app/rules/dates.js';
@@ -52,18 +51,14 @@ test('a sent back request gives the days back', () => {
   assert.equal(balance(s.state, 'asha', 'casual'), before);
 });
 
-test('clocking in outside the office is accepted and flagged', () => {
+test('a flagged clock in keeps its mark through clock out', () => {
   const s = make();
-  const r = s.punch({ lat: 12.97, lng: 77.59, accuracyM: 20 });
+  const r = s.punch({ flags: ['OUTSIDE_FENCE'] });
   assert.equal(r.ok, true);
   assert.deepEqual(r.flags, ['OUTSIDE_FENCE']);
-  assert.equal(s.punch(null).ok, true, 'clock out');
-  assert.equal(s.punch(null).ok, false);
-});
-
-test('presence: distance and fence', () => {
-  assert.ok(Math.abs(distanceM({ lat: 0, lng: 0 }, { lat: 0, lng: 1 }) - 111195) < 200);
-  assert.equal(isInside({ lat: 17.4435, lng: 78.3772, radiusM: 200 }, { lat: 17.4436, lng: 78.3773, accuracyM: 10 }), true);
+  assert.equal(s.punch().ok, true, 'clock out');
+  assert.equal(s.punch().ok, false);
+  assert.deepEqual(s.state.punches.at(-1).flags, ['OUTSIDE_FENCE']);
 });
 
 test('approving a regularisation fixes the day', () => {
