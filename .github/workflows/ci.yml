@@ -100,7 +100,7 @@ jobs:
       - run: npx cap add ios
       - name: Check the security plugin and models are in the app
         run: |
-          grep -q asoc-security ios/App/CapApp-SPM/Package.swift || { echo "::error::The security plugin is not in the iOS app"; exit 1; }
+          grep -q AsocSecurity ios/App/CapApp-SPM/Package.swift || { echo "::error::The security plugin is not in the iOS app"; grep -n 'package(' ios/App/CapApp-SPM/Package.swift | sed 's/^/::error::/'; exit 1; }
           test -f ios/App/App/public/models/manifest.json || { echo "::error::The models are not in the iOS app"; exit 1; }
       # Android takes its permissions from the plugin's manifest; iOS needs the reasons in the app's own plist.
       - name: Say why the camera, microphone, location and Face ID are used
