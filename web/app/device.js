@@ -67,7 +67,10 @@ function captureSheet() {
     },
     record: (microphone) => async (options) => {
       open();
-      const cancelled = new Promise((_, reject) => stop.signal.addEventListener('abort', () => reject(Object.assign(new Error('Cancelled'), { name: 'NotAllowedError' })), { once: true }));
+      const stopped = () => Object.assign(new Error('Cancelled'), { name: 'NotAllowedError' });
+      // Cancel pressed between two recordings: do not start the next one.
+      if (stop.signal.aborted) throw stopped();
+      const cancelled = new Promise((_, reject) => stop.signal.addEventListener('abort', () => reject(stopped()), { once: true }));
       return Promise.race([microphone(options), cancelled]);
     },
   };

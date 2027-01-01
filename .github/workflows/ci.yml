@@ -69,6 +69,10 @@ jobs:
           path: web/models
       - run: npm install --no-audit --no-fund
       - run: npx cap add android
+      - name: Check the security plugin and models are in the app
+        run: |
+          grep -q asoc-security android/capacitor.settings.gradle || { echo "::error::The security plugin is not in the Android app"; exit 1; }
+          test -f android/app/src/main/assets/public/models/manifest.json || { echo "::error::The models are not in the Android app"; exit 1; }
       - name: Build a debug APK
         working-directory: android
         run: |
@@ -94,6 +98,10 @@ jobs:
           path: web/models
       - run: npm install --no-audit --no-fund
       - run: npx cap add ios
+      - name: Check the security plugin and models are in the app
+        run: |
+          grep -q asoc-security ios/App/CapApp-SPM/Package.swift || { echo "::error::The security plugin is not in the iOS app"; exit 1; }
+          test -f ios/App/App/public/models/manifest.json || { echo "::error::The models are not in the iOS app"; exit 1; }
       # Android takes its permissions from the plugin's manifest; iOS needs the reasons in the app's own plist.
       - name: Say why the camera, microphone, location and Face ID are used
         run: |
