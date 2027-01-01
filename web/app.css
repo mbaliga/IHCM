@@ -1,0 +1,37 @@
+/* Hyle Grotesk for headings. Hyle Sans is not drawn yet, so Inter stands in for it. */
+@font-face { font-family: "Hyle Grotesk"; src: url(fonts/HyleGroteskClassic-Regular.ttf); font-weight: 400; }
+@font-face { font-family: "Hyle Grotesk"; src: url(fonts/HyleGroteskClassic-Medium.ttf); font-weight: 500; }
+@font-face { font-family: "Hyle Grotesk"; src: url(fonts/HyleGroteskClassic-Bold.ttf); font-weight: 700; }
+@font-face { font-family: "Sans"; src: url(fonts/Inter-Regular.otf); font-weight: 400; }
+@font-face { font-family: "Sans"; src: url(fonts/Inter-Medium.otf); font-weight: 500; }
+@font-face { font-family: "Sans"; src: url(fonts/Inter-Bold.otf); font-weight: 700; }
+@font-face { font-family: "Hyle Print"; src: url(fonts/HylePrint-Regular.ttf); font-weight: 400; }
+@font-face { font-family: "Hyle Print"; src: url(fonts/HylePrint-Medium.ttf); font-weight: 500; }
+
+:root { --ground: #ffffff; --ink: #17171c; }
+* { box-sizing: border-box; margin: 0; }
+html, body { height: 100%; background: var(--ground); color: var(--ink); font-family: "Sans", system-ui, sans-serif; -webkit-tap-highlight-color: transparent; }
+#app { min-height: 100%; }
+html[data-layout="phone"] body { height: 100dvh; overflow: hidden; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
+html[data-layout="phone"] #app { height: 100%; min-height: 0; }
+input, select, textarea { -webkit-appearance: none; appearance: none; }
+input[type="date"]::-webkit-calendar-picker-indicator, input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.6; }
+[role="button"]:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #8e7bff; outline-offset: 2px; border-radius: 4px; }
+[role="button"] { user-select: none; }
+#note { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); max-width: calc(100% - 32px); background: var(--ink); color: var(--ground); padding: 12px 18px; border-radius: 4px; font-size: 14px; z-index: 10; }
+#note[hidden] { display: none; }
+
+@media print {
+  html, body { height: auto; overflow: visible; background: #fff; }
+  body * { visibility: hidden; }
+  [data-print], [data-print] * { visibility: visible; }
+  [data-print] { position: fixed; left: 0; top: 0; border: 0 !important; }
+  #app { zoom: 1 !important; }
+}
+
+/* The camera and microphone sheet, outside the screen tree. */
+.capture { position: fixed; inset: 0; z-index: 8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 20px; padding: 24px; background: var(--ground); color: var(--ink); text-align: center; }
+.capture[hidden], .capture video[hidden] { display: none; }
+.capture video { width: min(320px, 80vw); aspect-ratio: 3 / 4; object-fit: cover; transform: scaleX(-1); border-radius: 8px; background: #17171c; }
+.capture p { font-size: 18px; max-width: 320px; }
+.capture button { font: 500 15px "Sans", system-ui, sans-serif; min-width: 200px; padding: 14px 24px; color: var(--ink); background: transparent; border: 1px solid #b4b4bf; border-bottom-width: 4px; border-radius: 2px; cursor: pointer; }
