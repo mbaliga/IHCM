@@ -1,7 +1,7 @@
 // Puts a screen tree on the page. A screen is drawn whole each time the records change; the field being typed in
 // keeps its caret, and scrolled areas keep their place.
 const UNITLESS = new Set(['flexGrow', 'flexShrink', 'fontWeight', 'lineHeight', 'opacity', 'zIndex', 'flex']);
-const BOXES = new Set(['div', 'img', 'input', 'select', 'option']);
+const BOXES = new Set(['div', 'img', 'input', 'select', 'option', 'textarea']);
 
 function style(el, styles = {}) {
   for (const [k, v] of Object.entries(styles)) el.style[k] = typeof v === 'number' && !UNITLESS.has(k) ? `${v}px` : v;
@@ -21,12 +21,17 @@ export function build(node) {
     el.value = props.value ?? '';
     el.addEventListener(props.type === 'text' || !props.type ? 'input' : 'change', () => props.set(el.value));
   }
+  if (type === 'textarea') {
+    el.value = props.value ?? '';
+    if (props.placeholder) el.placeholder = props.placeholder;
+    el.addEventListener('input', () => props.set(el.value));
+  }
   if (type === 'select') {
     for (const [value, words] of props.options) { const o = document.createElement('option'); o.value = value; o.textContent = words; el.appendChild(o); }
     el.value = props.value ?? '';
     el.addEventListener('change', () => props.set(el.value));
   }
-  if (type === 'input' || type === 'select') { el.dataset.key = props.key; el.setAttribute('aria-label', props.label || props.key); }
+  if (type === 'input' || type === 'select' || type === 'textarea') { el.dataset.key = props.key; el.setAttribute('aria-label', props.label || props.key); }
   if (props.scroll) el.dataset.scroll = props.scroll;
   if (props.print) el.dataset.print = 'yes';
   if (props.onTap) {
@@ -45,7 +50,7 @@ export function build(node) {
 export function paint(root, tree) {
   const active = document.activeElement;
   const key = active?.dataset?.key;
-  const caret = key && active.type === 'text' ? active.selectionStart : null;
+  const caret = key && (active.type === 'text' || active.type === 'textarea') ? active.selectionStart : null;
   const scrolls = [...root.querySelectorAll('[data-scroll]')].map((el) => [el.dataset.scroll, el.scrollTop]);
   root.replaceChildren(build(tree));
   for (const [name, top] of scrolls) { const el = root.querySelector(`[data-scroll="${name}"]`); if (el) el.scrollTop = top; }

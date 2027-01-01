@@ -7,13 +7,17 @@ import { isInside } from './rules/presence.js';
 import { append } from './rules/audit.js';
 import { estimate } from './rules/travel.js';
 import { KINDS } from './rules/letters.js';
+import { peopleActions } from './hr/people.js';
+import { payActions } from './hr/pay.js';
+import { workActions } from './hr/work.js';
+import { complianceActions } from './hr/compliance.js';
 
-const KEY = 'ihcm-state-v1';
+const KEY = 'ihcm-state-v2';
 
 export function createStore({ storage, today = todayLocal(), now = () => new Date() } = {}) {
   let state = null;
   try { const saved = storage?.getItem(KEY); if (saved) state = JSON.parse(saved); } catch { state = null; }
-  if (!state || state.version !== 1) state = seed(today);
+  if (!state || state.version !== 2) state = seed(today);
   const listeners = new Set();
   const save = () => { try { storage?.setItem(KEY, JSON.stringify(state)); } catch { /* private browsing: keep going in memory */ } listeners.forEach((fn) => fn()); };
 
@@ -53,7 +57,7 @@ export function createStore({ storage, today = todayLocal(), now = () => new Dat
       }
       if (kind === 'overtime' && (!form.date || form.date < today || !(form.hours > 0 && form.hours <= 8))) return no('Pick a day from today and 1 to 8 hours.');
       if (kind === 'encash') {
-        const left = balance(state, state.viewerId, 'earned') - mine.reduce((s, r) => s + r.days, 0);
+        const left = balance(state, state.viewerId, 'earned');
         if (!(form.days > 0 && form.days <= left)) return no(`You can encash up to ${Math.max(0, left)} days.`);
       }
       state.requests.push(request);
@@ -172,6 +176,10 @@ export function createStore({ storage, today = todayLocal(), now = () => new Dat
       return yes();
     },
   };
+
+  // The other modules use the same checks, log and save as the ones above.
+  const api = { get: () => state, today, now, person, viewer, can, manages, log, nextId, no, yes };
+  Object.assign(actions, peopleActions(api), payActions(api), workActions(api), complianceActions(api));
 
   return {
     get state() { return state; },

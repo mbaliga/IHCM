@@ -14,9 +14,9 @@ html, body { height: 100%; background: var(--ground); color: var(--ink); font-fa
 #app { min-height: 100%; }
 html[data-layout="phone"] body { height: 100dvh; overflow: hidden; padding: env(safe-area-inset-top) env(safe-area-inset-right) env(safe-area-inset-bottom) env(safe-area-inset-left); }
 html[data-layout="phone"] #app { height: 100%; min-height: 0; }
-input, select { -webkit-appearance: none; appearance: none; }
+input, select, textarea { -webkit-appearance: none; appearance: none; }
 input[type="date"]::-webkit-calendar-picker-indicator, input[type="time"]::-webkit-calendar-picker-indicator { opacity: 0.6; }
-[role="button"]:focus-visible, input:focus-visible, select:focus-visible { outline: 2px solid #8e7bff; outline-offset: 2px; border-radius: 4px; }
+[role="button"]:focus-visible, input:focus-visible, select:focus-visible, textarea:focus-visible { outline: 2px solid #8e7bff; outline-offset: 2px; border-radius: 4px; }
 [role="button"] { user-select: none; }
 #note { position: fixed; left: 50%; bottom: 96px; transform: translateX(-50%); max-width: calc(100% - 32px); background: var(--ink); color: var(--ground); padding: 12px 18px; border-radius: 4px; font-size: 14px; z-index: 10; }
 #note[hidden] { display: none; }

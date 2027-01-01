@@ -4,13 +4,15 @@ export const PERMISSIONS = {
   'time.dates': 'See leave dates', 'time.reasons': 'See leave reasons',
   'people.journeys': 'See joining and leaving', 'people.contact': 'See home address and phone',
   'talent.see': 'See goals and reviews', 'letters.issue': 'Issue letters', 'setup.manage': 'Set up the company',
+  'people.edit': 'Add and change people', 'pay.run': 'Run payroll', 'hiring.manage': 'Run hiring',
+  'assets.manage': 'Give out and take back assets', 'helpdesk.answer': 'Answer helpdesk requests', 'reports.see': 'See company reports',
 };
 export const REACHES = ['self', 'team', 'department', 'organisation'];
 export const BUILT_IN = {
   employee: { name: 'Employee', reach: 'self', can: ['pay.see', 'time.dates', 'time.reasons', 'talent.see', 'people.contact'] },
   manager: { name: 'Manager', reach: 'team', can: ['time.dates', 'time.reasons', 'talent.see'] },
-  hr: { name: 'HR operations', reach: 'organisation', can: ['time.dates', 'people.journeys', 'people.contact', 'talent.see', 'letters.issue'] },
-  payroll: { name: 'Payroll', reach: 'organisation', can: ['pay.see', 'pay.change', 'pay.export', 'time.dates', 'people.journeys'] },
+  hr: { name: 'HR operations', reach: 'organisation', can: ['time.dates', 'people.journeys', 'people.contact', 'talent.see', 'letters.issue', 'people.edit', 'hiring.manage', 'assets.manage', 'helpdesk.answer', 'reports.see'] },
+  payroll: { name: 'Payroll', reach: 'organisation', can: ['pay.see', 'pay.change', 'pay.export', 'time.dates', 'people.journeys', 'pay.run', 'helpdesk.answer', 'reports.see'] },
   superadmin: { name: 'Superadmin', reach: 'organisation', can: Object.keys(PERMISSIONS) },
 };
 

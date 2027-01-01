@@ -20,9 +20,11 @@ const leaveOf = (requests, personId) => requests.filter((r) => r.kind === 'leave
 
 /** Earned, casual or sick: what is left, counting requests still waiting as spoken for. */
 export function balance(state, personId, type) {
-  const open = state.opening[personId]?.[type] ?? TYPES[type].allot;
+  const own = state.policy?.[`leave.${type}`];
+  const open = (state.opening[personId]?.[type] ?? TYPES[type].allot) + (own === undefined ? 0 : own - TYPES[type].allot);
   const used = leaveOf(state.requests, personId).filter((r) => r.type === type && LIVE.includes(r.status)).reduce((s, r) => s + daysTaken(state.holidays, r), 0);
-  return open - used;
+  const sold = type !== 'earned' ? 0 : state.requests.filter((r) => r.kind === 'encash' && r.personId === personId && LIVE.includes(r.status)).reduce((s, r) => s + Number(r.days), 0);
+  return open - used - sold;
 }
 
 /** Why a request cannot be sent, or null. */

@@ -5,8 +5,9 @@ import { TYPES, balance, daysTaken, bestBridge } from '../rules/leave.js';
 import { KINDS as LETTERS } from '../rules/letters.js';
 import * as p from './parts.js';
 import * as web from './web.js';
+import { moduleFor, moduleNeeds, viewOf, tabRow, moreGrid, everything } from './modules.js';
 
-const TABS = [['today', 'Today'], ['leave', 'Leave'], ['travel', 'Travel'], ['calendar', 'Calendar'], ['letters', 'Letters'], ['graph', 'Graph']];
+const TABS = [['today', 'Today'], ['leave', 'Leave'], ['calendar', 'Calendar'], ['pay', 'Pay'], ['more', 'More']];
 
 function screen(ctx, { title, back, tab, aside, foot }, ...body) {
   const side = 20, w = ctx.width;
@@ -44,6 +45,7 @@ function today(ctx) {
     ...wait.requests.map((r) => ['needs', `${ctx.store.person(r.personId).name.split(' ')[0]}: ${p.REQUEST[r.kind].toLowerCase()}`, p.describe(state, r), 'Review', () => ctx.open('leave')]),
     ...state.letters.filter((l) => l.personId === me(ctx).id && l.status === 'signed').map((l) => ['ok', `${l.title} is signed`, 'Ready to print.', 'Get', () => ctx.open('letter', { letter: l.id })]),
     ...(state.journeys[me(ctx).id] ? [['wait', state.journeys[me(ctx).id].kind === 'joining' ? 'Your first week' : 'Your last days', 'The steps, in order.', 'Open', () => ctx.open('joining')]] : []),
+    ...moduleNeeds(ctx),
   ];
   return screen(ctx, { title: `${web.greeting().replace('Good ', '').replace(/^./, (x) => x.toUpperCase())}, ${me(ctx).name.split(' ')[0]}`, tab: 'today', aside: face(ctx) },
     row({ width: w, justifyContent: 'space-between', alignItems: 'center' },
@@ -113,7 +115,7 @@ function leave(ctx) {
 function travel(ctx) {
   const w = inner(ctx);
   const wait = p.waiting(ctx);
-  return screen(ctx, { title: 'Travel', tab: 'travel', aside: face(ctx), foot: wide(ctx, 'Plan a trip', () => ctx.open('travel/plan')) },
+  return screen(ctx, { title: 'Travel', back: 'more', aside: face(ctx), foot: wide(ctx, 'Plan a trip', () => ctx.open('travel/plan')) },
     ...(wait.trips.length ? [label('Waiting for you'), gap(0, 8), col({ gap: 10, flexShrink: 0 }, ...wait.trips.map((t) => p.approvalCard(ctx, t, w))), gap(0, 14)] : []),
     label('Your trips'), gap(0, 8), web.tripList(ctx, w));
 }
@@ -135,7 +137,7 @@ function calendar(ctx) {
 function letters(ctx) {
   const w = inner(ctx);
   const list = web.lettersFor(ctx);
-  return screen(ctx, { title: 'Letters', tab: 'letters', aside: face(ctx), foot: wide(ctx, 'Ask for a letter', () => ctx.open('letters/ask')) },
+  return screen(ctx, { title: 'Letters', back: 'more', aside: face(ctx), foot: wide(ctx, 'Ask for a letter', () => ctx.open('letters/ask')) },
     ...(list.length ? list.map((l) => tap(() => ctx.open('letter', { letter: l.id }), row({ width: w, height: 62, justifyContent: 'space-between', alignItems: 'center', flexShrink: 0 }, col({ gap: 2 }, medium(l.title, 14.5), text(l.personId === me(ctx).id ? `Asked ${short(l.at)}` : ctx.store.person(l.personId).name, 12.5, T.ink3)), p.stateOf(l.status)))) : [text('No letters yet.', 13.5, T.ink3)]));
 }
 const lettersAsk = (ctx) => sheet(ctx, 'Ask for a letter', 'letters', web.letterForm(ctx).send, 'Ask HR', web.letterFields(ctx, inner(ctx)));
@@ -149,21 +151,35 @@ function letter(ctx) {
 function graph(ctx) {
   const w = inner(ctx);
   const g = p.graphPicture(ctx, me(ctx).id, w, Math.max(440, ctx.height - 260));
-  return screen(ctx, { title: 'Your graph', tab: 'graph', aside: face(ctx) }, g.node);
+  return screen(ctx, { title: 'Your graph', back: 'more', aside: face(ctx) }, g.node);
 }
 function joining(ctx) { return screen(ctx, { title: 'Steps', back: 'today' }, web.journeyList(ctx, inner(ctx))); }
-function talent(ctx) { const w = inner(ctx); return screen(ctx, { title: 'Growth', back: 'today' }, label('Goals'), gap(0, 8), web.goalList(ctx, w), gap(0, 14), label('Skills'), gap(0, 8), web.skillGrid(ctx, w)); }
 function meScreen(ctx) {
   const w = inner(ctx);
   return screen(ctx, { title: 'Who you are', back: 'today' },
-    row({ gap: 10, flexShrink: 0 }, button('Your growth', () => ctx.open('talent'), { w: (w - 10) / 2 }), button('Joining and leaving', () => ctx.open('joining'), { w: (w - 10) / 2 })),
+    row({ gap: 10, flexShrink: 0 }, button('Your growth', () => ctx.open('growth'), { w: (w - 10) / 2 }), button('Joining and leaving', () => ctx.open('joining'), { w: (w - 10) / 2 })),
     gap(0, 12), p.mePanel(ctx, w), gap(0, 10), text('Company setup and the record of changes are on the web layout.', 12.5, T.ink3, { width: w }));
 }
+
+function moduleScreen(ctx, module) {
+  const form = ctx.route.endsWith('~form');
+  const route = ctx.route.replace(/~form$/, '');
+  const view = viewOf({ ...ctx, route, ui: ctx.ui }, module);
+  const w = inner(ctx);
+  if (form && view.form) return screen(ctx, { title: view.form.title, back: route, foot: view.form.submit ? wide(ctx, view.form.submit[0], view.form.submit[1]) : null }, col({ width: w, gap: 12, flexShrink: 0 }, ...view.form.body(w).filter(Boolean)));
+  const back = view.back || (module.id === 'pay' ? null : 'more');
+  return screen(ctx, { title: view.title, back, tab: module.id, aside: back ? null : face(ctx), foot: view.form ? wide(ctx, view.form.open, () => ctx.open(`${route}~form`)) : null },
+    col({ width: w, gap: 12, flexShrink: 0 }, view.sub ? text(view.sub, 13, T.ink3, { width: w }) : null, tabRow(ctx, view, w), ...view.main(w).filter(Boolean)));
+}
+const more = (ctx) => screen(ctx, { title: 'Everything', tab: 'more', aside: face(ctx) }, moreGrid(ctx, inner(ctx), everything(ctx).filter(([r]) => r !== 'setup'), 2),
+  ctx.store.can('setup.manage') ? text('Company setup, roles and the record of changes are on the web layout.', 12.5, T.ink3, { width: inner(ctx), paddingTop: 12 }) : null);
 
 export function phoneScreen(ctx) {
   const [a, b] = ctx.route.split('/');
   if (a === 'apply') return b ? applyForm(ctx, b) : applyStart(ctx);
   if (a === 'travel') return b === 'plan' ? travelPlan(ctx) : travel(ctx);
   if (a === 'letters') return b === 'ask' ? lettersAsk(ctx) : letters(ctx);
-  return ({ today, leave, calendar, letter, graph, joining, talent, me: meScreen }[a] || today)(ctx);
+  const module = moduleFor({ ...ctx, route: ctx.route.replace(/~form$/, '') });
+  if (module) return moduleScreen(ctx, module);
+  return ({ today, leave, calendar, letter, graph, joining, more, me: meScreen }[a] || today)(ctx);
 }

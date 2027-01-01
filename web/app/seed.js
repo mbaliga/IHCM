@@ -2,6 +2,9 @@
 import { add, addMonths, isWeekend } from './rules/dates.js';
 import { BUILT_IN } from './rules/access.js';
 import { append } from './rules/audit.js';
+import { seedPeople } from './hr/people.js';
+import { seedPay } from './hr/pay.js';
+import { seedWork } from './hr/work.js';
 
 const person = (id, name, title, team, managerId, roles, pay, joined, n) => ({
   id, name, title, team, managerId, roles, pay, joined, code: `TW-${n}`, initials: name.split(' ').map((w) => w[0]).join(''),
@@ -13,12 +16,11 @@ const working = (day, holidays) => { let d = day; while (isWeekend(d) || holiday
 
 export function seed(today) {
   const year = Number(today.slice(0, 4));
-  const holidays = [year, year + 1].flatMap((y) => [
-    { date: `${y}-01-01`, name: 'New Year', optional: true }, { date: `${y}-01-14`, name: 'Sankranti' }, { date: `${y}-01-26`, name: 'Republic Day' },
-    { date: `${y}-02-05`, name: 'Founders’ day', optional: true }, { date: `${y}-02-12`, name: 'Family day', optional: true },
-    { date: `${y}-05-01`, name: 'May Day' }, { date: `${y}-06-18`, name: 'Volunteering day', optional: true },
-    { date: `${y}-08-15`, name: 'Independence Day' }, { date: `${y}-10-02`, name: 'Gandhi Jayanti' }, { date: `${y}-12-25`, name: 'Christmas' },
-  ]);
+  // The nine paid holidays of the 2027 list for private offices in Telangana. Other years reuse the dates as samples.
+  const fixed = [['01-15', 'Sankranti'], ['01-26', 'Republic Day'], ['03-10', 'Ramzan'], ['04-07', 'Ugadi'], ['05-01', 'May Day'], ['06-02', 'Telangana Formation Day'], ['08-15', 'Independence Day'], ['10-02', 'Gandhi Jayanti'], ['12-25', 'Christmas']];
+  const optional = [['01-01', 'New Year'], ['02-05', 'Founders’ day'], ['02-12', 'Family day'], ['06-18', 'Volunteering day']];
+  const holidays = [year, year + 1].flatMap((y) => [...fixed.map(([d, name]) => ({ date: `${y}-${d}`, name })), ...optional.map(([d, name]) => ({ date: `${y}-${d}`, name, optional: true }))])
+    .sort((a, b) => a.date.localeCompare(b.date));
   const w = (n) => working(add(today, n), holidays);
   const past = (n) => { let d = add(today, -n); while (isWeekend(d)) d = add(d, -1); return d; };
   const people = [
@@ -33,10 +35,11 @@ export function seed(today) {
     person('farah', 'Farah Siddiqui', 'Head of operations', 'People', null, ['employee', 'manager', 'superadmin'], 4200000, '2021-04-01', '0002'),
     person('priya', 'Priya Nair', 'Designer', 'Design', 'vikram', ['employee'], 1550000, add(today, 4), '0201'),
     person('imran', 'Imran Khan', 'Engineer', 'Engineering', 'farah', ['employee'], 2400000, '2023-01-09', '0044'),
+    person('lata', 'Lata Devi', 'Office assistant', 'People', 'meera', ['employee'], 240000, '2020-08-17', '0005'),
   ];
   const leave = (id, personId, type, from, to, status, reason = '') => ({ id, kind: 'leave', personId, type, from, to, halfStart: false, halfEnd: false, status, reason, message: '', at: add(today, -3) });
   const state = {
-    version: 1,
+    version: 2,
     company: { name: 'Tamarind Works', legal: 'Tamarind Works Private Limited', office: 'Tamarind House, Hyderabad', contact: 'people@tamarind.example', accent: '#5b45d6', signer: 'meera', showCode: true, pageNumbers: true, logo: '' },
     fence: { name: 'head office', lat: 17.4435, lng: 78.3772, radiusM: 200 },
     shift: { name: 'Design shift', from: '10:00', to: '19:30' },
@@ -44,7 +47,7 @@ export function seed(today) {
     holidays,
     opening: {
       asha: { earned: 11.5, casual: 6, sick: 8 }, vikram: { earned: 14, casual: 5, sick: 9 }, neha: { earned: 12, casual: 8, sick: 10 }, dev: { earned: 9, casual: 4, sick: 12 },
-      sana: { earned: 13, casual: 7, sick: 11 }, kiran: { earned: 6, casual: 9, sick: 12 },
+      sana: { earned: 13, casual: 7, sick: 11 }, kiran: { earned: 6, casual: 9, sick: 12 }, lata: { earned: 16, casual: 6, sick: 9 },
     },
     requests: [
       leave('l1', 'sana', 'earned', w(8), w(9), 'approved', 'Travel'),
@@ -80,6 +83,9 @@ export function seed(today) {
     viewerId: 'asha',
     theme: 'light',
   };
+  seedPeople(state, today);
+  seedPay(state, today);
+  seedWork(state, today);
   state.audit = append(state.audit, 'system', 'Sample data loaded', `${addMonths(today, 0)}T00:00:00Z`);
   return state;
 }

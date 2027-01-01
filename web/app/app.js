@@ -5,6 +5,7 @@ import { createStore } from './store.js';
 import { monthStart } from './rules/dates.js';
 import { webScreen } from './screens/web.js';
 import { phoneScreen } from './screens/phone.js';
+import { security } from './security.js';
 
 const storage = (() => { try { return window.localStorage; } catch { return null; } })();
 const store = createStore({ storage });
@@ -35,11 +36,16 @@ const ctx = {
   say(words) { note.textContent = words; note.hidden = !words; clearTimeout(ctx.timer); ctx.timer = setTimeout(() => { note.hidden = true; }, 3500); },
   /** Show how a change went, and move on if it went through. */
   act(result, done, next) {
-    if (!result.ok) ctx.say(result.reason);
-    else { if (done) ctx.say(done); if (next) ctx.open(next); }
+    if (!result.ok) return ctx.say(result.reason);
+    if (done) ctx.say(done);
+    // It went through, so the form starts empty again.
+    ctx.ui.form = {};
+    if (next) ctx.open(next); else render();
   },
   quiet(result) { if (!result.ok) ctx.say(result.reason); },
-  punch() {
+  async punch() {
+    const checked = await security.check('clock-in');
+    if (!checked.ok) return ctx.say(checked.reason);
     const save = (fix) => ctx.act(store.punch(fix), fix ? 'Saved.' : 'Saved without a location.');
     if (!navigator.geolocation) return save(null);
     ctx.say('Finding where you are…');

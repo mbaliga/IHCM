@@ -145,6 +145,11 @@ const badge = (filled, hh) => `<g transform="translate(${hh / 2} ${hh / 2}) scal
  * control: { key, type: 'text'|'date'|'time'|'number'|'select', value, placeholder, options, min, max, set }
  */
 export function field(name, control, { w, hh = 48 } = {}) {
+  // Several lines: the same surface, upright, with room to write.
+  if (control.type === 'textarea') {
+    const box = h('textarea', { ...control, label: name || control.placeholder, style: { width: w, height: 132, padding: '12px 16px', borderRadius: 14, border: 'none', outline: 'none', resize: 'vertical', backgroundColor: T.pane, fontFamily: SANS, fontSize: 15, lineHeight: 1.5, color: T.ink, colorScheme: T.name, flexShrink: 0 } });
+    return name ? col({ gap: 7, width: w }, text(name, 13, T.ink2, { paddingLeft: 4 }), box) : box;
+  }
   const filled = control.value !== undefined && control.value !== null && control.value !== '';
   const pill = h('div', { style: { width: w, height: hh, position: 'relative', flexShrink: 0 } },
     svg(w, hh, ground(w, hh) + badge(filled, hh), { position: 'absolute', left: 0, top: 0 }),
